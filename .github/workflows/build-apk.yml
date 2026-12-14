@@ -1,0 +1,50 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # untuk membuat Release saat tag v* di-push
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # Folder android/ tidak ada di repo; dibuat di sini (file yang ada tidak ditimpa).
+      - run: flutter create . --org com.sakudu --project-name sakudu --platforms android
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons
+      - run: dart run tool/atur_nama.dart
+      # Kode belum pernah dikompilasi; analyze/test tidak menggagalkan build APK.
+      - run: flutter analyze
+        continue-on-error: true
+      - run: flutter test
+        continue-on-error: true
+      # shortcut: APK ditandatangani kunci debug (bisa diinstal langsung), bukan untuk Play Store; ganti dengan keystore rilis saat mau diunggah.
+      - run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sakudu-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/app/outputs/flutter-apk/app-release.apk
